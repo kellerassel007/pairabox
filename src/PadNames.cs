@@ -137,7 +137,7 @@ namespace Parablox.Mods
         {
             if (Time.unscaledTime >= nextRead) { nextRead = Time.unscaledTime + 2f; Read(); }
             string n;
-            return names.TryGetValue(slot, out n) ? n : "Controller " + (slot + 1);
+            return names.TryGetValue(slot, out n) ? n : Texts.Get("controller", slot + 1);
         }
 
         /// <summary>HUD name of a controller. A pad's controller is its bridge slot (ControllerOf), so
@@ -146,7 +146,7 @@ namespace Parablox.Mods
         {
             if (Time.unscaledTime >= nextRead) { nextRead = Time.unscaledTime + 2f; Read(); }
             string n;
-            return names.TryGetValue(controller, out n) ? n : "Controller " + (controller + 1);
+            return names.TryGetValue(controller, out n) ? n : Texts.Get("controller", controller + 1);
         }
 
         private static bool IsCurrent(int deviceId)

@@ -12,7 +12,7 @@ namespace Parablox.Mods
 {
     internal static class OwnerMarkers
     {
-        /// <summary>Controller colours; the HUD legend uses the same colours and names.</summary>
+        /// <summary>Controller colours; the HUD legend shows the same badges.</summary>
         internal static readonly Color[] Colors =
         {
             new Color(1.00f, 0.82f, 0.15f),   // yellow
@@ -20,9 +20,6 @@ namespace Parablox.Mods
             new Color(0.95f, 0.45f, 0.95f),   // pink
             new Color(0.95f, 0.95f, 0.95f),   // white
         };
-
-        internal static readonly string[] ColorNames = { "yellow", "violet", "pink", "white" };
-        internal static readonly string[] ColorNamesDe = { "gelb", "lila", "rosa", "weiß" };
 
         private const int TexSize = 64;
         private static Texture2D[] badges;
@@ -46,12 +43,6 @@ namespace Parablox.Mods
         internal static Color ColorOf(int controller)
         {
             return Colors[controller % Colors.Length];
-        }
-
-        internal static string ColorNameOf(int controller)
-        {
-            string[] names = CouchCoop.T("en", "de") == "de" ? ColorNamesDe : ColorNames;
-            return names[controller % names.Length];
         }
 
         /// <summary>Badge texture of a controller: coloured disc, dark rim, dark digit.</summary>

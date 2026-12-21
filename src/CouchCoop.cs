@@ -40,10 +40,16 @@
 // Owner markers (OwnerMarkers.cs): every player block carries a small badge
 // with its controller's number and colour; the HUD repeats the colours.
 //
+// Screen directions (FlipView.cs): a player inside a flipped box moves left/right as seen on
+// screen (MirrorFlippedControls). Zoom (Zoom.cs): a double press of the right shoulder button (or
+// the L key) zooms onto the active controller's box.
+// Texts (Texts.cs): ten languages, by default the game's own.
+//
 // Public release: "Pairabox" (PackName). Works on its own; the optional parts (controller
 // bridge, LevelTools overlay and autoplay) are found at run time and do nothing when absent.
 // Co-op applies to custom levels below one of the CoopFolders (config), by default the
 // release's level folder and our own pack folder.
+using System.Linq;
 using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Configuration;
@@ -73,6 +79,8 @@ namespace Parablox.Mods
         internal static ConfigEntry<bool> ShowHud;
         internal static ConfigEntry<bool> ShowOwnerMarkers;
         internal static ConfigEntry<string> Language;
+        internal static ConfigEntry<bool> MirrorFlippedControls;
+        internal static ConfigEntry<float> SafeMargin;
         internal static ConfigEntry<string> CoopFolders;
         internal static ConfigEntry<string> PadBridgeFolder;
         internal static ConfigEntry<bool> LogDevices;
@@ -104,9 +112,17 @@ namespace Parablox.Mods
             ShowOwnerMarkers = Config.Bind("General", "ShowOwnerMarkers", true,
                 "Small badge on every player block with the number and colour of the controller that steers it");
             HideMouths = Config.Bind("General", "HideMouths", true, "Draw every player with the plain face (the game gives extra players mouths to tell them apart)");
-            Language = Config.Bind("General", "Language", "en", new ConfigDescription(
-                "Language of the texts shown in game: en = English, de = Deutsch",
-                new AcceptableValueList<string>("en", "de")));
+            Language = Config.Bind("General", "Language", "auto", new ConfigDescription(
+                "Language of the texts shown in game: auto = the language chosen in the game (English if none), " +
+                "or en, de, fr, es, it, pt, ru, ja, zh, ko",
+                new AcceptableValueList<string>("auto", "en", "de", "fr", "es", "it", "pt", "ru", "ja", "zh", "ko")));
+            MirrorFlippedControls = Config.Bind("General", "MirrorFlippedControls", true,
+                "Left and right follow the screen: a player inside a flipped (mirrored) box moves to the side that is " +
+                "pressed, as seen on screen. false = the game's own directions (right always moves right inside the box)");
+            SafeMargin = Config.Bind("General", "SafeMargin", 0.04f, new ConfigDescription(
+                "Part of the screen width/height kept free at every edge for the texts of the mod (TVs cut the edges " +
+                "off, \"overscan\"); 0 = up to the edge",
+                new AcceptableValueRange<float>(0f, 0.2f)));
             CoopFolders = Config.Bind("General", "CoopFolders", DefaultCoopFolders,
                 "Folders inside custom_levels whose levels are played in co-op (comma separated; * = every custom level " +
                 "with two or more players). Elsewhere all players move together, as in the unmodded game.");
@@ -119,6 +135,7 @@ namespace Parablox.Mods
             DropSteamWrappedPads = Config.Bind("Advanced", "DropSteamWrappedPads", true,
                 "With Steam Input on (Linux), Steam shows each wrapped pad twice (the real pad and a \"Steam Virtual Gamepad\"). " +
                 "Hide the real ones while there are at least as many Steam virtual pads, so every person is one controller");
+            CoopZoom.Init(Config, Logger);
             InputSystem.onDeviceChange += OnDeviceChange;
             new Harmony("parablox.couchcoop").PatchAll();
             Logger.LogInfo(PackName + " " + VersionFull + " loaded, controllers=" + Controllers.Value + ", language=" + Language.Value);
@@ -161,12 +178,6 @@ namespace Parablox.Mods
                 if (p.IndexOf("/" + name + "/", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
             }
             return false;
-        }
-
-        /// <summary>English text, or the German one with Language = de.</summary>
-        internal static string T(string en, string de)
-        {
-            return Language != null && Language.Value == "de" ? de : en;
         }
 
         /// <summary>Controller that owns a player block (-1 for a block that is no player).</summary>
@@ -299,13 +310,6 @@ namespace Parablox.Mods
             return PadNames.PadOfSlot(soloSlot);
         }
 
-        /// <summary>HUD name of a controller in solo play: the pad's name and which stick steers it.</summary>
-        internal static string SoloName(int c)
-        {
-            string n = soloSlot >= 0 ? PadNames.OfSlot(soloSlot) : PadNames.Of(0);
-            return n + (c == SoloController ? " · Stick L" : " · Stick R");
-        }
-
         private static System.Reflection.FieldInfo overlayField;
         private static bool overlayLooked;
 
@@ -383,6 +387,27 @@ namespace Parablox.Mods
         private static string loggedSplit;
 
         /// <summary>LogDevices: the current pad -> controller split, whenever it changes.</summary>
+        private static string lastSoloState;
+
+        /// <summary>Device log (LogDevices): why solo is (not) on, logged when the state changes. live=null means the
+        /// bridge folder is not readable by the game (e.g. Steam Linux Runtime hides /var/lib).</summary>
+        private static void LogSoloState()
+        {
+            float now = Time.unscaledTime;
+            var live = PadNames.Live();
+            var sb = new System.Text.StringBuilder("CouchCoop: solo-check solo=" + solo + " slot=" + soloSlot);
+            sb.Append(" pads=").Append(Gamepad.all.Count);
+            sb.Append(" live=").Append(live == null ? "null" : "[" + string.Join(",", live.Select(x => x.ToString()).ToArray()) + "]");
+            sb.Append(" everLive=[").Append(string.Join(",", everLive.Select(x => x.ToString()).ToArray())).Append(']');
+            sb.Append(" silent>10s=[").Append(string.Join(",", silentSince.Where(kv => now - kv.Value >= SoloAfterSeconds).Select(kv => kv.Key.ToString()).ToArray())).Append(']');
+            sb.Append(" input<10s=[").Append(string.Join(",", lastInput.Where(kv => now - kv.Value < SoloAfterSeconds).Select(kv => kv.Key.ToString()).ToArray())).Append(']');
+            sb.Append(" queued=").Append(World.multiPlayerQueued);
+            string st = sb.ToString();
+            if (st == lastSoloState) return;
+            lastSoloState = st;
+            UnityEngine.Debug.Log(st);
+        }
+
         private static void LogSplit()
         {
             var sb = new System.Text.StringBuilder();
@@ -400,11 +425,12 @@ namespace Parablox.Mods
         private void Update()
         {
             if (!Enabled.Value) return;
+            CoopZoom.Update();
             if (Time.unscaledTime >= nextPadCheck)
             {
                 nextPadCheck = Time.unscaledTime + 1f;
                 DropWrappedPads();
-                if (LogDevices.Value) LogSplit();
+                if (LogDevices.Value) { LogSplit(); LogSoloState(); }
             }
             PadNames.Update();
             bool toggle = Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame;
@@ -469,34 +495,109 @@ namespace Parablox.Mods
 
         private void OnGUI()
         {
+            CoopZoom.OnGUI();
             if (!ShowHud.Value || World.State != World.WS.Playing || !Active) return;
             if (Event.current.type != EventType.Repaint) return;
             if (hudStyle == null)
             {
-                hudStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 40), wordWrap = false };
+                hudStyle = new GUIStyle(GUI.skin.label) { font = Texts.GameFont(), fontSize = Mathf.Max(14, Screen.height / 40), wordWrap = false };
                 hudStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
             }
-            float line = hudStyle.fontSize * 1.5f;
-            float x = 12, y = 8;
-            x = HudText(Solo
-                ? (SoloPad() != null ? T("Co-op with one controller (L swaps the sticks)", "Koop mit einem Controller (L tauscht die Sticks)")
-                                     : T("Co-op (L/Tab switches)", "Koop (L/Tab wechselt)"))
-                : T("Co-op", "Koop"), x, y, line);
+            Matrix4x4 old = BeginSafeArea();
+            try { DrawHud(); }
+            finally { GUI.matrix = old; }
+        }
+
+        /// <summary>Shrinks what OnGUI draws next into the TV-safe area (SafeMargin kept free at every edge,
+        /// against overscan). Returns the matrix to restore afterwards. The owner markers on the blocks are
+        /// drawn by the game's renderer, not by OnGUI, and stay where the blocks are.</summary>
+        internal static Matrix4x4 BeginSafeArea()
+        {
+            Matrix4x4 old = GUI.matrix;
+            float m = SafeMargin == null ? 0f : Mathf.Clamp(SafeMargin.Value, 0f, 0.2f);
+            if (m > 0f)
+                GUI.matrix = old * Matrix4x4.TRS(new Vector3(Screen.width * m, Screen.height * m, 0f), Quaternion.identity,
+                    new Vector3(1f - 2f * m, 1f - 2f * m, 1f));
+            return old;
+        }
+
+        /// <summary>The HUD line: mode, then per controller its badge and name. Too wide for the (safe)
+        /// screen: first the hint in brackets goes, then the names get shorter.</summary>
+        private static void DrawHud()
+        {
+            bool sticks = Solo && SoloPad() != null;   // one pad for both: names say Stick L/R
+            string title = Solo ? Texts.Get(sticks ? "coop.onePad" : "coop.switch") : Texts.Get("coop");
+            var shown = new List<int>();
+            var names = new List<string>();
+            var suffixes = new List<string>();
             for (int c = 0; c < Controllers.Value; c++)
             {
                 if (Ownership.CountOf(c) == 0) continue;   // a controller without players in this level
+                shown.Add(c);
+                if (sticks)
+                {
+                    names.Add(soloSlot >= 0 ? PadNames.OfSlot(soloSlot) : PadNames.Of(0));
+                    suffixes.Add(" · " + Texts.Get(c == SoloController ? "stick.left" : "stick.right"));
+                }
+                else
+                {
+                    names.Add(PadNames.Of(c));
+                    // one device for everybody: the arrow shows whom it steers now
+                    suffixes.Add(Solo && c == ActiveController ? " ◄" : "");
+                }
+            }
+
+            float max = Screen.width - 24f;
+            if (HudWidth(title, names, suffixes) > max) title = WithoutHint(title);
+            int longest = 0;
+            foreach (string n in names) longest = Mathf.Max(longest, n.Length);
+            for (int len = longest - 1; len >= 3 && HudWidth(title, names, suffixes) > max; len--)
+                for (int k = 0; k < names.Count; k++) names[k] = Shorten(names[k], len);
+
+            float line = hudStyle.fontSize * 1.5f;
+            float x = 12, y = 8;
+            x = HudText(title, x, y, line);
+            for (int k = 0; k < shown.Count; k++)
+            {
                 x += hudStyle.fontSize * 1.2f;
                 if (ShowOwnerMarkers.Value)
                 {
                     // legend: the badge the players of this controller carry, then the controller's name
-                    float s = hudStyle.fontSize * 1.15f;
-                    GUI.DrawTexture(new Rect(x, y + (line - s) / 2f, s, s), OwnerMarkers.Badge(c), ScaleMode.ScaleToFit);
+                    float s = BadgeSize();
+                    GUI.DrawTexture(new Rect(x, y + (line - s) / 2f, s, s), OwnerMarkers.Badge(shown[k]), ScaleMode.ScaleToFit);
                     x += s + 6;
                 }
-                // one device for everybody: the arrow shows whom it steers now
-                bool sticks = Solo && SoloPad() != null;   // names say Stick L/R: no arrow needed
-                x = HudText((sticks ? SoloName(c) : PadNames.Of(c)) + (Solo && !sticks && c == ActiveController ? " ◄" : ""), x, y, line);
+                x = HudText(names[k] + suffixes[k], x, y, line);
             }
+        }
+
+        private static float BadgeSize() { return hudStyle.fontSize * 1.15f; }
+
+        /// <summary>Width DrawHud needs for these texts (same steps as the drawing).</summary>
+        private static float HudWidth(string title, List<string> names, List<string> suffixes)
+        {
+            float w = TextWidth(title);
+            for (int k = 0; k < names.Count; k++)
+                w += hudStyle.fontSize * 1.2f + (ShowOwnerMarkers.Value ? BadgeSize() + 6 : 0) + TextWidth(names[k] + suffixes[k]);
+            return w;
+        }
+
+        private static float TextWidth(string text)
+        {
+            return hudStyle.CalcSize(new GUIContent(text)).x;
+        }
+
+        /// <summary>The text without its hint in brackets: "Co-op (L/Tab switches)" -> "Co-op".</summary>
+        internal static string WithoutHint(string text)
+        {
+            int i = text.IndexOfAny(new[] { '(', '（' });
+            return i > 0 ? text.Substring(0, i).TrimEnd() : text;
+        }
+
+        /// <summary>At most len characters, the last one an ellipsis when cut.</summary>
+        internal static string Shorten(string text, int len)
+        {
+            return text.Length <= len ? text : text.Substring(0, len - 1).TrimEnd() + "…";
         }
 
         /// <summary>One piece of the HUD line; returns the x after it.</summary>

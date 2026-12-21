@@ -1,4 +1,4 @@
-The levels in custom_levels/Pairabox (Pairabox 1.0.0)
+The levels in custom_levels/Pairabox (Pairabox 0.9.0)
 
 Copyright (c) 2026 Parablox
 
