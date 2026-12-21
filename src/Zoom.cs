@@ -7,8 +7,8 @@
 // entering a box or the mouse inspect zoom), so it animates like the game and is instant with
 // the game's "instant zoom" option.
 //
-// Buttons: [Zoom] Bindings (Input System control paths; default the right shoulder button of
-// every gamepad and the L key). In co-op levels these buttons do nothing else in the game.
+// Buttons: [Zoom] Bindings (Input System control paths; default the right trigger of every
+// gamepad and the L key; the game uses no trigger). In co-op levels these buttons do nothing else in the game.
 // The LevelTools plugin (our development tools) has the same zoom: when it is loaded, this one
 // stays off, so the view is never zoomed twice.
 using System;
@@ -48,15 +48,20 @@ namespace Parablox.Mods
         private static InputControl lastPress;
         private static float lastPressTime;
         private static GUIStyle style, shadow;
+        private const string DefaultBindings = "<Gamepad>/rightTrigger,<Keyboard>/l";
+        private const string OldDefaultBindings = "<Gamepad>/rightShoulder,<Keyboard>/l";
 
         internal static void Init(ConfigFile config, ManualLogSource logger)
         {
             log = logger;
             Enabled = config.Bind("Zoom", "Enabled", true,
                 "Double press of a zoom button in co-op levels: the camera zooms onto the box of the active controller's player and follows it");
-            Bindings = config.Bind("Zoom", "Bindings", "<Gamepad>/rightShoulder,<Keyboard>/l",
+            Bindings = config.Bind("Zoom", "Bindings", DefaultBindings,
                 "Comma list of Input System control paths that toggle the zoom with a double press " +
-                "(e.g. <Gamepad>/rightShoulder, <Gamepad>/leftTrigger, <Keyboard>/z; paths that match nothing are ignored)");
+                "(e.g. <Gamepad>/rightTrigger, <Gamepad>/leftTrigger, <Keyboard>/z; paths that match nothing are ignored). " +
+                "A button bound here does nothing else in co-op levels: the right shoulder button restarts the level in the game");
+            // 0.9.0 used the right shoulder button, which took the game's restart away on controllers
+            if (Bindings.Value == OldDefaultBindings) Bindings.Value = DefaultBindings;
             DoublePressSeconds = config.Bind("Zoom", "DoublePressSeconds", 0.4f, "Maximum time between the two presses of a double press");
         }
 

@@ -41,7 +41,7 @@
 // with its controller's number and colour; the HUD repeats the colours.
 //
 // Screen directions (FlipView.cs): a player inside a flipped box moves left/right as seen on
-// screen (MirrorFlippedControls). Zoom (Zoom.cs): a double press of the right shoulder button (or
+// screen (MirrorFlippedControls). Zoom (Zoom.cs): a double press of the right trigger (or
 // the L key) zooms onto the active controller's box.
 // Texts (Texts.cs): ten languages, by default the game's own.
 //

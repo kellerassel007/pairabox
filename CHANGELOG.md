@@ -4,6 +4,14 @@ All notable changes to Pairabox (mod and level pack) are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-12-21
+
+### Fixed
+
+- The right shoulder button (RB, R1, R) restarts the level again, as in the normal game.
+  The zoom moved to a double press of the right trigger (RT, R2, ZR; keyboard still L).
+  A settings file from 0.9.0 with the old zoom buttons is switched over by itself.
+
 ## [0.9.0] - 2026-12-21
 
 First public beta.
