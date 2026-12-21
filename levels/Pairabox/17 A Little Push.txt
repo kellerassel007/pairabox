@@ -57,5 +57,4 @@ Block -1 -1 0 7 7 0.6 0.8 1 1 0 0 0 0 0 0 0
 	Wall 4 0 0 0 0
 	Wall 5 0 0 0 0
 	Wall 6 0 0 0 0
-	Floor 2 2 Button
 	Floor 4 2 Button

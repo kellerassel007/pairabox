@@ -51,13 +51,10 @@ Block -1 -1 0 13 13 0.6 0.8 1 1 0 0 0 0 0 0 0
 		Wall 0 0 0 0 0
 		Ref 1 0 10 0 0 0 0 0 -1 0 0 0 0 0 0
 		Wall 2 0 0 0 0
-	Wall 2 9 0 0 0
-	Wall 3 9 0 0 0
 	Wall 4 9 0 0 0
 	Wall 5 9 0 0 0
 	Wall 7 9 0 0 0
 	Wall 9 9 0 0 0
-	Wall 11 9 0 0 0
 	Wall 12 9 0 0 0
 	Wall 0 8 0 0 0
 	Wall 4 8 0 0 0
@@ -68,7 +65,6 @@ Block -1 -1 0 13 13 0.6 0.8 1 1 0 0 0 0 0 0 0
 	Wall 0 7 0 0 0
 	Wall 2 7 0 0 0
 	Block 3 7 102 1 1 0.1 0.8 1 1 1 0 0 0 0 0 0
-	Wall 5 7 0 0 0
 	Wall 6 7 0 0 0
 	Wall 7 7 0 0 0
 	Wall 8 7 0 0 0
@@ -78,7 +74,6 @@ Block -1 -1 0 13 13 0.6 0.8 1 1 0 0 0 0 0 0 0
 	Wall 12 7 0 0 0
 	Wall 0 6 0 0 0
 	Block 1 6 103 1 1 0.1 0.8 1 1 1 0 0 0 0 0 0
-	Wall 5 6 0 0 0
 	Wall 6 6 0 0 0
 	Wall 7 6 0 0 0
 	Wall 8 6 0 0 0
@@ -164,6 +159,4 @@ Block -1 -1 0 13 13 0.6 0.8 1 1 0 0 0 0 0 0 0
 	Floor 6 9 Button
 	Floor 8 9 Button
 	Floor 10 9 Button
-	Floor 5 8 Button
-	Floor 7 8 PlayerButton
 	Floor 4 4 PlayerButton

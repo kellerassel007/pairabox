@@ -4,6 +4,16 @@ All notable changes to Pairabox (mod and level pack) are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-21
+
+### Changed
+
+- 20 of the 28 levels cleaned up: walls, boxes and buttons that no solution needs are gone.
+  The shortest solution of every level keeps its length.
+- Some levels moved in the order (still by mechanic, then difficulty). When updating, delete
+  the old folder custom_levels/Pairabox before copying the new one.
+- Clearer install steps for Windows and a new section "Updating" in the README.
+
 ## [0.9.1] - 2026-12-21
 
 ### Fixed

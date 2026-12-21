@@ -42,7 +42,6 @@ Block -1 -1 0 10 10 0.6 0.8 1 1 0 0 0 0 0 0 0
 		Wall 0 4 0 0 0
 		Wall 1 4 0 0 0
 		Wall 4 4 0 0 0
-		Wall 1 2 0 0 0
 		Wall 2 2 0 0 0
 		Wall 3 2 0 0 0
 		Wall 0 1 0 0 0

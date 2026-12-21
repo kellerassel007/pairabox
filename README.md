@@ -15,7 +15,7 @@
   shoulder button swaps sides), or the **keyboard** (arrow keys and WASD).
 - Works with Xbox, PlayStation, Switch Pro, 8BitDo and other common gamepads.
 - Small badges and a HUD show who steers which player. English and German texts.
-- **28 co-op levels**, from easy to tricky.
+- **45 co-op levels**, from easy to tricky.
 - The main game and all other custom levels play exactly as before.
 
 ## Download and install
