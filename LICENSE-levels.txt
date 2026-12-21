@@ -1,0 +1,17 @@
+The levels in custom_levels/Pairabox (Pairabox 1.0.0)
+
+Copyright (c) 2026 Parablox
+
+These levels are licensed under the Creative Commons Attribution 4.0
+International License (CC BY 4.0).
+
+You are free to share (copy and redistribute in any medium or format) and to
+adapt (remix, transform and build upon) the levels for any purpose, even
+commercially, as long as you give appropriate credit ("Pairabox levels by
+Parablox"), provide a link to the licence, and indicate if changes were made.
+
+Full licence text: https://creativecommons.org/licenses/by/4.0/legalcode
+Summary:           https://creativecommons.org/licenses/by/4.0/
+
+The levels are made for the game Patrick's Parabox by Patrick Traynor, which is
+not part of this package.

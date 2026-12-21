@@ -1,0 +1,617 @@
+// Parablox CouchCoop (public name: Pairabox): in levels with several players every controller steers
+// only its own player(s) instead of all players moving together.
+//
+// Ownership is fixed (Ownership.cs): at level start player i of the game's player
+// order gets controller i % Controllers and keeps it, whatever the blocks do;
+// only possession hands it on (the new body inherits the owner of the block that
+// possessed it). Undo, redo and restart restore the owners with the board.
+// A key press still moves the controller's own players in the game's player order.
+// A gamepad's controller is its index in Gamepad.all (or, with the optional controller
+// bridge of PadNames.cs, its bridge slot); on the keyboard the arrow keys are controller 0
+// and WASD is controller 1 (handy for testing without pads).
+//
+// Who moves (CoopInput.cs): the game merges the directions of all devices into one and
+// repeats a held direction on its own. In co-op with several devices CoopInput gives
+// every pad (and arrows/WASD) its own direction and lets exactly one of them through
+// per turn, so a held direction on one pad never moves the players of another pad and
+// a direction is never paired with the wrong controller. New presses are served first
+// (in order), held directions take turns after each animation.
+//
+// Solo mode: with a single device (one pad, the Steam Link touch pad on a
+// phone, or only the keyboard) one person plays both: on a pad the left stick
+// and the d-pad steer one controller, the right stick the other one; the L
+// shoulder button or Tab swaps which controller the left side plays.
+// Solo with the optional controller bridge (PadNames.cs) has a hysteresis (a bridge client
+// may pause sending, so live.tsv drops a slot now and then): solo starts only when every
+// other slot has been silent (not in live.tsv) for SoloAfterSeconds and its pad gave
+// no input meanwhile, or right away for a slot that never sent anything since the
+// game started; solo ends as soon as another pad gives any input. The mode never
+// changes while a turn is being played out (World.multiPlayerQueued).
+//
+// Devices: only the Input System's generic Gamepad controls are used (dpad, leftStick,
+// rightStick, leftShoulder, any non-synthetic button for "this pad was used"), so Xbox/XInput,
+// DualShock 4 / DualSense, Switch Pro, 8BitDo and other pads Unity recognises as a Gamepad
+// behave the same, with Steam Input on or off. Pads are told apart by deviceId and get their
+// controller by their index in Gamepad.all (connection order). Devices that Unity only sees as
+// a Joystick (some generic HID pads in DirectInput mode) are no Gamepad and are not used.
+// With Steam Input on Linux every wrapped pad appears twice; DropWrappedPads hides the real ones.
+// Debug.LogDevices logs every pad and the split.
+//
+// Owner markers (OwnerMarkers.cs): every player block carries a small badge
+// with its controller's number and colour; the HUD repeats the colours.
+//
+// Public release: "Pairabox" (PackName). Works on its own; the optional parts (controller
+// bridge, LevelTools overlay and autoplay) are found at run time and do nothing when absent.
+// Co-op applies to custom levels below one of the CoopFolders (config), by default the
+// release's level folder and our own pack folder.
+using System.Collections.Generic;
+using BepInEx;
+using BepInEx.Configuration;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+
+namespace Parablox.Mods
+{
+    // The GUID stays "parablox.couchcoop" (also the Harmony id): config file name
+    // (BepInEx/config/parablox.couchcoop.cfg) and LevelTools' [HarmonyBefore] depend on it.
+    [BepInPlugin("parablox.couchcoop", PackName, Version)]
+    public class CouchCoop : BaseUnityPlugin
+    {
+        /// <summary>Public name of the release (mod and level pack); the level folder has the same name.</summary>
+        internal const string PackName = "Pairabox";
+        /// <summary>Plugin version (VERSION file, via PairaboxVersion.g.cs written by the csproj); BepInEx
+        /// needs plain numbers here, the full version (with -dev+sha) is VersionFull.</summary>
+        internal const string Version = PairaboxVersion.Plugin;
+        internal const string VersionFull = PairaboxVersion.Full;
+        /// <summary>Level folders below custom_levels whose levels are played in co-op (CoopFolders default).</summary>
+        internal const string DefaultCoopFolders = PackName + ", Parablox_Koop";
+
+        internal static ConfigEntry<bool> Enabled;
+        internal static ConfigEntry<int> Controllers;
+        internal static ConfigEntry<bool> ShowHud;
+        internal static ConfigEntry<bool> ShowOwnerMarkers;
+        internal static ConfigEntry<string> Language;
+        internal static ConfigEntry<string> CoopFolders;
+        internal static ConfigEntry<string> PadBridgeFolder;
+        internal static ConfigEntry<bool> LogDevices;
+        internal static ConfigEntry<bool> DropSteamWrappedPads;
+
+        /// <summary>Controller played by a single device (solo mode).</summary>
+        internal static int SoloController;
+
+        /// <summary>Controller that produced the latest direction input.</summary>
+        internal static int ActiveController;
+
+        /// <summary>Set by tools (LevelTools autoplay, by reflection) to drive one controller; -1 = read input.
+        /// Stays -1 without LevelTools.</summary>
+        internal static int ForcedController = -1;
+
+        /// <summary>This frame's direction comes from the right stick of the single pad (solo mode).</summary>
+        internal static bool RightStickDriving;
+
+        internal static ConfigEntry<bool> HideMouths;
+
+        private static readonly Dictionary<int, bool> stickWasActive = new Dictionary<int, bool>();
+        private static GUIStyle hudStyle;
+
+        private void Awake()
+        {
+            Enabled = Config.Bind("General", "Enabled", true, "Each controller moves only its own players");
+            Controllers = Config.Bind("General", "Controllers", 2, "Number of controllers players are split between");
+            ShowHud = Config.Bind("General", "ShowHud", true, "Show which controller steers which player");
+            ShowOwnerMarkers = Config.Bind("General", "ShowOwnerMarkers", true,
+                "Small badge on every player block with the number and colour of the controller that steers it");
+            HideMouths = Config.Bind("General", "HideMouths", true, "Draw every player with the plain face (the game gives extra players mouths to tell them apart)");
+            Language = Config.Bind("General", "Language", "en", new ConfigDescription(
+                "Language of the texts shown in game: en = English, de = Deutsch",
+                new AcceptableValueList<string>("en", "de")));
+            CoopFolders = Config.Bind("General", "CoopFolders", DefaultCoopFolders,
+                "Folders inside custom_levels whose levels are played in co-op (comma separated; * = every custom level " +
+                "with two or more players). Elsewhere all players move together, as in the unmodded game.");
+            PadBridgeFolder = Config.Bind("Advanced", "PadBridgeFolder", "",
+                "Optional: folder where an external controller bridge writes names.tsv, live.tsv and press.tsv " +
+                "(controller names in the HUD). Leave empty if you do not have one.");
+            LogDevices = Config.Bind("Debug", "LogDevices", false,
+                "Write every gamepad (name, layout, interface, id) and the controller it steers to BepInEx/LogOutput.log " +
+                "when it connects or the controller split changes");
+            DropSteamWrappedPads = Config.Bind("Advanced", "DropSteamWrappedPads", true,
+                "With Steam Input on (Linux), Steam shows each wrapped pad twice (the real pad and a \"Steam Virtual Gamepad\"). " +
+                "Hide the real ones while there are at least as many Steam virtual pads, so every person is one controller");
+            InputSystem.onDeviceChange += OnDeviceChange;
+            new Harmony("parablox.couchcoop").PatchAll();
+            Logger.LogInfo(PackName + " " + VersionFull + " loaded, controllers=" + Controllers.Value + ", language=" + Language.Value);
+        }
+
+        internal static bool Active
+        {
+            get { return Enabled.Value && Controllers.Value > 1 && IsCoopLevel() && World.FindPlayerBlocks().Count > 1; }
+        }
+
+        /// <summary>Only co-op levels (custom_levels/&lt;one of CoopFolders&gt;/) split the players. Elsewhere several
+        /// players are meant to move together (main game, community levels like nested player chains).</summary>
+        internal static bool IsCoopLevel()
+        {
+            if (World.currentLevelName != "custom_level") return false;
+            // called for every drawn face: cache the answer per level path and setting
+            string path = World.lastLoadedCustomLevelPath, folders = CoopFolders.Value;
+            if (!ReferenceEquals(path, coopPath) || !ReferenceEquals(folders, coopFolders))
+            {
+                coopPath = path;
+                coopFolders = folders;
+                coopLevel = InCoopFolder(path, folders);
+            }
+            return coopLevel;
+        }
+
+        private static string coopPath, coopFolders;
+        private static bool coopLevel;
+
+        /// <summary>The level file lies in one of the folders (comma separated names, "*" = any custom level).</summary>
+        internal static bool InCoopFolder(string path, string folders)
+        {
+            if (path == null) return false;
+            string p = path.Replace('\\', '/');
+            foreach (string f in (folders ?? "").Split(','))
+            {
+                string name = f.Trim().Trim('/', '\\');
+                if (name.Length == 0) continue;
+                if (name == "*") return true;
+                if (p.IndexOf("/" + name + "/", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
+        /// <summary>English text, or the German one with Language = de.</summary>
+        internal static string T(string en, string de)
+        {
+            return Language != null && Language.Value == "de" ? de : en;
+        }
+
+        /// <summary>Controller that owns a player block (-1 for a block that is no player).</summary>
+        internal static int OwnerOf(Block block)
+        {
+            return Ownership.OwnerOf(block);
+        }
+
+        private const float SoloAfterSeconds = 10f;
+        private static int soloFrame = -1;
+        private static bool solo;
+        private static int soloSlot = -1;   // bridge slot that plays alone (-1: one gamepad, no bridge slot)
+        private static readonly Dictionary<int, float> silentSince = new Dictionary<int, float>();   // slot -> time
+        private static readonly HashSet<int> everLive = new HashSet<int>();
+        private static readonly Dictionary<int, float> lastInput = new Dictionary<int, float>();     // deviceId -> time
+        private static readonly Dictionary<int, bool> anyStick = new Dictionary<int, bool>();
+
+        /// <summary>One device plays both controllers (one gamepad, or one sending bridge slot with hysteresis).</summary>
+        internal static bool Solo
+        {
+            get
+            {
+                if (soloFrame != Time.frameCount)
+                {
+                    soloFrame = Time.frameCount;
+                    UpdateSolo();
+                }
+                return solo;
+            }
+        }
+
+        private static void UpdateSolo()
+        {
+            float now = Time.unscaledTime;
+            var pads = Gamepad.all;
+            NoteInput(now);
+            if (pads.Count <= 1) { SetSolo(true, -1); return; }
+            var live = PadNames.Live();
+            if (live == null) { SetSolo(false, -1); return; }   // pads without the bridge
+            // the bridge always has its virtual pads 0..n-1; a slot not in live.tsv is silent
+            int slots = Mathf.Max(pads.Count, 2);
+            for (int s = 0; s < slots; s++)
+            {
+                if (live.Contains(s)) { everLive.Add(s); silentSince.Remove(s); }
+                else if (!silentSince.ContainsKey(s)) silentSince[s] = now;
+            }
+            if (World.multiPlayerQueued) return;   // never switch in the middle of a turn
+            if (solo && soloSlot >= 0)
+            {
+                // any input on another pad ends solo at once
+                Gamepad mine = SoloPad();
+                foreach (Gamepad g in pads)
+                {
+                    float t;
+                    if (g != mine && lastInput.TryGetValue(g.deviceId, out t) && t >= soloSince) { SetSolo(false, -1); return; }
+                }
+                return;
+            }
+            // co-op, or solo of a single gamepad that has company now
+            if (live.Count == 1 && OthersSilent(live[0], slots, now)) SetSolo(true, live[0]);
+            else SetSolo(false, -1);
+        }
+
+        /// <summary>Every slot but the one playing has been silent long enough (or never sent anything since
+        /// the game started), and at most one gamepad gave input meanwhile (no slot-to-pad mapping needed).</summary>
+        private static bool OthersSilent(int alone, int slots, float now)
+        {
+            for (int s = 0; s < slots; s++)
+            {
+                if (s == alone || !everLive.Contains(s)) continue;
+                float since;
+                if (!silentSince.TryGetValue(s, out since) || now - since < SoloAfterSeconds) return false;
+            }
+            int active = 0;
+            foreach (var kv in lastInput) if (now - kv.Value < SoloAfterSeconds && IsPad(kv.Key)) active++;
+            return active <= 1;
+        }
+
+        private static bool IsPad(int deviceId)
+        {
+            foreach (Gamepad g in Gamepad.all) if (g.deviceId == deviceId) return true;
+            return false;
+        }
+
+        private static float soloSince;
+        private static int soloDevice = -1;
+
+        private static void SetSolo(bool on, int slot)
+        {
+            if (on == solo && (!on || slot == soloSlot)) return;
+            if (on != solo) UnityEngine.Debug.Log("CouchCoop: " + (on ? "solo (one device, slot " + slot + ")" : "co-op with several devices"));
+            solo = on;
+            soloSlot = on ? slot : -1;
+            // the pad that plays alone: the one that gave input last (the silent ones gave none), else by slot
+            soloDevice = -1;
+            float best = float.MinValue;
+            if (on && slot >= 0)
+                foreach (var kv in lastInput)
+                    if (kv.Value > best && IsPad(kv.Key)) { best = kv.Value; soloDevice = kv.Key; }
+            soloSince = Time.unscaledTime;
+            CoopInput.Reset();
+        }
+
+        /// <summary>Last time each gamepad gave input: a button press or a stick leaving its rest.</summary>
+        private static void NoteInput(float now)
+        {
+            foreach (Gamepad g in Gamepad.all)
+            {
+                bool stick = g.leftStick.ReadValue().magnitude > 0.5f || g.rightStick.ReadValue().magnitude > 0.5f;
+                bool before;
+                anyStick.TryGetValue(g.deviceId, out before);
+                anyStick[g.deviceId] = stick;
+                bool input = stick && !before;
+                if (!input)
+                    foreach (var c in g.allControls)
+                    {
+                        var b = c as ButtonControl;
+                        if (b != null && !b.synthetic && b.wasPressedThisFrame) { input = true; break; }
+                    }
+                if (input) lastInput[g.deviceId] = now;
+            }
+        }
+
+        /// <summary>The one pad of solo play: the only gamepad, or the one of the bridge slot playing alone.</summary>
+        internal static Gamepad SoloPad()
+        {
+            if (Gamepad.all.Count == 1) return Gamepad.all[0];
+            if (!Solo || soloSlot < 0) return null;
+            foreach (Gamepad g in Gamepad.all) if (g.deviceId == soloDevice) return g;
+            return PadNames.PadOfSlot(soloSlot);
+        }
+
+        /// <summary>HUD name of a controller in solo play: the pad's name and which stick steers it.</summary>
+        internal static string SoloName(int c)
+        {
+            string n = soloSlot >= 0 ? PadNames.OfSlot(soloSlot) : PadNames.Of(0);
+            return n + (c == SoloController ? " · Stick L" : " · Stick R");
+        }
+
+        private static System.Reflection.FieldInfo overlayField;
+        private static bool overlayLooked;
+
+        /// <summary>LevelTools' achievement/medal overlay is open (it owns L/R and Tab then); found by reflection,
+        /// always false when LevelTools is not installed.</summary>
+        internal static bool OverlayOpen()
+        {
+            if (!overlayLooked)
+            {
+                overlayLooked = true;
+                foreach (var a in System.AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    var t = a.GetType("Parablox.Mods.Achievements");
+                    if (t == null) continue;
+                    overlayField = t.GetField("OverlayOpen", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                    break;
+                }
+            }
+            return overlayField != null && (bool)overlayField.GetValue(null);
+        }
+
+        private float nextPadCheck;
+
+        private static bool IsSteamVirtual(Gamepad g)
+        {
+            return g.description.product == "Steam Virtual Gamepad";
+        }
+
+        /// <summary>Steam Input (Linux) wraps a real pad in a "Steam Virtual Gamepad", but the game sees the real
+        /// pad through SDL as well (seen with virtual Xbox pads: they appear twice). On Windows Steam Input
+        /// hides the real pad itself and its pads show up as XInput controllers, so nothing is dropped there.
+        /// Two devices per controller break the controller split: one controller steered both
+        /// players. While Steam virtual pads exist, the other SDL pads are removed from the game.</summary>
+        private static void DropWrappedPads()
+        {
+            if (!DropSteamWrappedPads.Value) return;
+            int steam = 0;
+            var drop = new List<Gamepad>();
+            foreach (Gamepad g in Gamepad.all)
+            {
+                if (IsSteamVirtual(g)) steam++;
+                else if (g.description.interfaceName == "SDL") drop.Add(g);
+            }
+            // only when every real pad can be one Steam wraps: a pad Steam Input does not handle
+            // (more real pads than virtual ones) must stay, so nobody loses their controller
+            if (steam == 0 || drop.Count > steam) return;
+            foreach (Gamepad g in drop)
+            {
+                UnityEngine.Debug.Log("CouchCoop: removing pad wrapped by Steam Input: " + g.description.product + " " + g.path);
+                InputSystem.RemoveDevice(g);
+            }
+        }
+
+        private static void OnDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (!LogDevices.Value || !(device is Gamepad)) return;
+            if (change != InputDeviceChange.Added && change != InputDeviceChange.Reconnected
+                && change != InputDeviceChange.Removed && change != InputDeviceChange.Disconnected) return;
+            UnityEngine.Debug.Log("CouchCoop: gamepad " + change + ": " + Describe((Gamepad)device));
+            loggedSplit = null;   // the split may have changed: log it again
+        }
+
+        /// <summary>One line per gamepad for the device log.</summary>
+        internal static string Describe(Gamepad g)
+        {
+            var d = g.description;
+            int index = -1;
+            for (int k = 0; k < Gamepad.all.Count; k++) if (Gamepad.all[k] == g) index = k;
+            return "\"" + g.displayName + "\" layout=" + g.layout + " interface=" + d.interfaceName
+                + " product=\"" + d.product + "\" manufacturer=\"" + d.manufacturer + "\" id=" + g.deviceId
+                + " index=" + index + (IsSteamVirtual(g) ? " steam-virtual" : "")
+                + (index >= 0 ? " controller=" + (PadNames.ControllerOf(g, index, Controllers.Value) + 1) : "");
+        }
+
+        private static string loggedSplit;
+
+        /// <summary>LogDevices: the current pad -> controller split, whenever it changes.</summary>
+        private static void LogSplit()
+        {
+            var sb = new System.Text.StringBuilder();
+            var pads = Gamepad.all;
+            for (int k = 0; k < pads.Count; k++)
+                sb.Append(" [").Append(pads[k].displayName).Append(" #").Append(pads[k].deviceId).Append(" -> controller ")
+                  .Append(PadNames.ControllerOf(pads[k], k, Controllers.Value) + 1).Append(']');
+            string split = pads.Count + " gamepad(s)" + sb + (Solo ? " solo" : "");
+            if (split == loggedSplit) return;
+            loggedSplit = split;
+            UnityEngine.Debug.Log("CouchCoop: " + split);
+            foreach (Gamepad g in pads) UnityEngine.Debug.Log("CouchCoop:   " + Describe(g));
+        }
+
+        private void Update()
+        {
+            if (!Enabled.Value) return;
+            if (Time.unscaledTime >= nextPadCheck)
+            {
+                nextPadCheck = Time.unscaledTime + 1f;
+                DropWrappedPads();
+                if (LogDevices.Value) LogSplit();
+            }
+            PadNames.Update();
+            bool toggle = Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame;
+            foreach (Gamepad pad in Gamepad.all)
+                if (pad.leftShoulder.wasPressedThisFrame) toggle = true;
+            if (toggle && Solo && World.State == World.WS.Playing && Active && !OverlayOpen())
+            {
+                SoloController = (SoloController + 1) % Controllers.Value;
+                ActiveController = SoloController;
+            }
+        }
+
+        internal static void DetectActiveController()
+        {
+            // autoplay queues its moves directly (multiPlayerQueued is already set): its controller wins
+            if (ForcedController >= 0)
+            {
+                ActiveController = ForcedController;
+                return;
+            }
+            // a turn is being played out player by player: keep its controller until it is done
+            if (World.multiPlayerQueued) return;
+            // several devices: CoopInput picked the one source whose direction the game sees
+            if (CoopInput.Engaged) return;
+            if (Solo)
+            {
+                // one device: arrows/pad/touch pad play the selected controller, WASD still controller 2,
+                // the right stick of a single pad the other controller
+                Keyboard k = Keyboard.current;
+                bool wasd = k != null && (Pressed(k.wKey) || Pressed(k.aKey) || Pressed(k.sKey) || Pressed(k.dKey));
+                if (RightStickDriving) ActiveController = (SoloController + 1) % Controllers.Value;
+                else ActiveController = wasd ? 1 % Controllers.Value : SoloController;
+                return;
+            }
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (Pressed(kb.upArrowKey) || Pressed(kb.downArrowKey) || Pressed(kb.leftArrowKey) || Pressed(kb.rightArrowKey))
+                    ActiveController = 0;
+                if (Pressed(kb.wKey) || Pressed(kb.aKey) || Pressed(kb.sKey) || Pressed(kb.dKey))
+                    ActiveController = 1 % Controllers.Value;
+            }
+            var pads = Gamepad.all;
+            for (int k = 0; k < pads.Count; k++)
+            {
+                Gamepad pad = pads[k];
+                int controller = PadNames.ControllerOf(pad, k, Controllers.Value);
+                bool dpad = Pressed(pad.dpad.up) || Pressed(pad.dpad.down) || Pressed(pad.dpad.left) || Pressed(pad.dpad.right);
+                bool stick = pad.leftStick.ReadValue().magnitude > 0.5f;
+                bool before;
+                stickWasActive.TryGetValue(pad.deviceId, out before);
+                stickWasActive[pad.deviceId] = stick;
+                if (dpad || (stick && !before))
+                    ActiveController = controller;
+            }
+        }
+
+        private static bool Pressed(ButtonControl b)
+        {
+            return b != null && b.wasPressedThisFrame;
+        }
+
+        private void OnGUI()
+        {
+            if (!ShowHud.Value || World.State != World.WS.Playing || !Active) return;
+            if (Event.current.type != EventType.Repaint) return;
+            if (hudStyle == null)
+            {
+                hudStyle = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(14, Screen.height / 40), wordWrap = false };
+                hudStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
+            }
+            float line = hudStyle.fontSize * 1.5f;
+            float x = 12, y = 8;
+            x = HudText(Solo
+                ? (SoloPad() != null ? T("Co-op with one controller (L swaps the sticks)", "Koop mit einem Controller (L tauscht die Sticks)")
+                                     : T("Co-op (L/Tab switches)", "Koop (L/Tab wechselt)"))
+                : T("Co-op", "Koop"), x, y, line);
+            for (int c = 0; c < Controllers.Value; c++)
+            {
+                if (Ownership.CountOf(c) == 0) continue;   // a controller without players in this level
+                x += hudStyle.fontSize * 1.2f;
+                if (ShowOwnerMarkers.Value)
+                {
+                    // legend: the badge the players of this controller carry, then the controller's name
+                    float s = hudStyle.fontSize * 1.15f;
+                    GUI.DrawTexture(new Rect(x, y + (line - s) / 2f, s, s), OwnerMarkers.Badge(c), ScaleMode.ScaleToFit);
+                    x += s + 6;
+                }
+                // one device for everybody: the arrow shows whom it steers now
+                bool sticks = Solo && SoloPad() != null;   // names say Stick L/R: no arrow needed
+                x = HudText((sticks ? SoloName(c) : PadNames.Of(c)) + (Solo && !sticks && c == ActiveController ? " ◄" : ""), x, y, line);
+            }
+        }
+
+        /// <summary>One piece of the HUD line; returns the x after it.</summary>
+        private static float HudText(string text, float x, float y, float line)
+        {
+            Vector2 size = hudStyle.CalcSize(new GUIContent(text));
+            GUI.Label(new Rect(x, y, size.x + 2, line), text, hudStyle);
+            return x + size.x;
+        }
+    }
+
+    /// <summary>Solo mode on one pad: the right stick is a second direction input for the other controller.
+    /// While only the right stick is held, its direction becomes the game's direction and
+    /// RightStickDriving makes DetectActiveController pick the other controller.</summary>
+    [HarmonyPatch(typeof(Controls), nameof(Controls.Update))]
+    internal static class RightStickPatch
+    {
+        private static int lastDir = -1;
+
+        private static void Postfix()
+        {
+            CouchCoop.RightStickDriving = false;
+            Gamepad pad = CouchCoop.Enabled.Value && CouchCoop.Solo && !CouchCoop.OverlayOpen() ? CouchCoop.SoloPad() : null;
+            if (pad == null) { lastDir = -1; return; }
+            Vector2 r = pad.rightStick.ReadValue();
+            bool leftSide = pad.leftStick.ReadValue().magnitude > 0.5f || pad.dpad.ReadValue().magnitude > 0.5f;
+            if (r.magnitude < 0.5f || leftSide) { lastDir = -1; return; }
+            // 0 right, 1 up, 2 left, 3 down
+            int dir = Mathf.Abs(r.x) >= Mathf.Abs(r.y) ? (r.x > 0 ? 0 : 2) : (r.y > 0 ? 1 : 3);
+            bool fresh = dir != lastDir;
+            lastDir = dir;
+            Controls.right = dir == 0; Controls.up = dir == 1; Controls.left = dir == 2; Controls.down = dir == 3;
+            Controls.rightPressed = fresh && dir == 0; Controls.upPressed = fresh && dir == 1;
+            Controls.leftPressed = fresh && dir == 2; Controls.downPressed = fresh && dir == 3;
+            CouchCoop.RightStickDriving = true;
+        }
+    }
+
+    [HarmonyPatch(typeof(Movement), nameof(Movement.PlayerMovementLogic))]
+    internal static class InputPatch
+    {
+        private static void Prefix()
+        {
+            if (CouchCoop.Enabled.Value) CouchCoop.DetectActiveController();
+        }
+    }
+
+    /// <summary>
+    /// The game moves the players of one turn one by one, one per call.
+    /// In co-op mode the players other controllers own are passed over.
+    /// </summary>
+    [HarmonyPatch(typeof(World), nameof(World.DoNextMultiPlayerImpulse))]
+    internal static class QueuePatch
+    {
+        private static readonly HashSet<Block> moved = new HashSet<Block>();
+
+        private static bool Prefix(bool __runOriginal)
+        {
+            // Harmony 2 runs every prefix even after one skipped the original: when LevelTools'
+            // slide queue (ice, deflect, rotate tiles) has already handled this call, moving a
+            // player here as well ended the turn and dropped the slide's further steps
+            if (!__runOriginal) return false;
+            if (!CouchCoop.Active) return true;
+
+            // a new turn starts at index 0: forget the players moved in the last one
+            if (World.multiPlayerQueueIndex == 0) moved.Clear();
+            List<Block> players = World.FindPlayerBlocks();
+            int i = NextOwn(players, 0);   // the first own player that has not moved yet
+            if (i < players.Count)
+            {
+                moved.Add(players[i]);
+                if (Movement.Impulse(players[i], World.multiPlayerDX, World.multiPlayerDY))
+                    World.multiPlayerAnyMoved = true;
+            }
+
+            World.multiPlayerQueueIndex = i + 1;
+            // the impulse may have changed the players (possession), so count again. The list is in
+            // board order: a player that moved can now stand further back in it, so players that
+            // already moved this turn are skipped (else one press moved them twice)
+            var before = new HashSet<Block>(players);
+            players = World.FindPlayerBlocks();
+            // a block that became a player by this impulse (possession) has had its move
+            foreach (Block b in players) if (!before.Contains(b)) moved.Add(b);
+            if (NextOwn(players, 0) >= players.Count)
+            {
+                if (!World.multiPlayerAnyMoved) World.MoveCount--;
+                World.ResetMultiplePlayersState();
+                moved.Clear();
+            }
+            return false;
+        }
+
+        private static int NextOwn(List<Block> players, int from)
+        {
+            int i = from;
+            while (i < players.Count && (Ownership.OwnerOf(players[i]) != CouchCoop.ActiveController || moved.Contains(players[i]))) i++;
+            return i;
+        }
+    }
+
+    /// <summary>The game marks players 2+ with different mouths; draw them all with the plain face.</summary>
+    [HarmonyPatch(typeof(Draw), "DrawFace")]
+    internal static class PlainFacePatch
+    {
+        private static void Prefix(Block block, out int __state)
+        {
+            __state = -1;
+            if (block == null || !CouchCoop.HideMouths.Value || block.PlayerOrder <= 0) return;
+            __state = block.PlayerOrder;
+            block.PlayerOrder = 0;
+        }
+
+        private static void Postfix(Block block, int __state)
+        {
+            if (__state >= 0) block.PlayerOrder = __state;
+        }
+    }
+}

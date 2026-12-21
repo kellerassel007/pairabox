@@ -1,0 +1,23 @@
+<Project>
+  <!-- Shared build settings for all mods. GameRefs points to the game's Managed/ DLLs
+       plus BepInEx.dll and 0Harmony.dll; they are never committed. -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="$(GameRefs)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(GameRefs)/UnityEngine.dll" Private="false" />
+    <Reference Include="$(GameRefs)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(GameRefs)/UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(GameRefs)/UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(GameRefs)/UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="$(GameRefs)/UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="$(GameRefs)/Unity.InputSystem.dll" Private="false" />
+    <Reference Include="$(GameRefs)/BepInEx.dll" Private="false" />
+    <Reference Include="$(GameRefs)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+</Project>

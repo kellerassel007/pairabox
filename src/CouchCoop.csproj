@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The public release is called Pairabox. Its version has ONE source: VERSION next to this file
+       (semantic version, raised by tools/release_pairabox.sh with the bump option). It becomes the assembly version and,
+       through the generated PairaboxVersion.g.cs, the BepInPlugin version. The release script may
+       pass PairaboxInfoVersion (e.g. 1.2.3-dev+abc1234) for development builds. -->
+  <PropertyGroup>
+    <AssemblyName>Parablox.CouchCoop</AssemblyName>
+    <PairaboxVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/VERSION').Trim())</PairaboxVersion>
+    <PairaboxInfoVersion Condition="'$(PairaboxInfoVersion)' == ''">$(PairaboxVersion)</PairaboxInfoVersion>
+    <Version>$(PairaboxVersion)</Version>
+    <FileVersion>$(PairaboxVersion)</FileVersion>
+    <InformationalVersion>$(PairaboxInfoVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/pairabox</PathMap>
+  </PropertyGroup>
+  <Target Name="WritePairaboxVersion" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="$(IntermediateOutputPath)PairaboxVersion.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="namespace Parablox.Mods { internal static class PairaboxVersion { internal const string Plugin = &quot;$(PairaboxVersion)&quot;%3B internal const string Full = &quot;$(PairaboxInfoVersion)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)PairaboxVersion.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>
