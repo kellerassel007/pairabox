@@ -4,6 +4,15 @@ All notable changes to Pairabox (mod and level pack) are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.2] - 2026-12-22
+
+### Fixed
+
+- A player who took over another body from inside a mirrored box moved one step too far: the new
+  body took a second step in the same key press.
+
+The levels are unchanged. To update, replace the mod's DLL.
+
 ## [0.10.1] - 2026-12-22
 
 ### Fixed

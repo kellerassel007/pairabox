@@ -665,6 +665,8 @@ namespace Parablox.Mods
             // a new turn starts at index 0: forget the players moved in the last one
             if (World.multiPlayerQueueIndex == 0) moved.Clear();
             List<Block> players = World.FindPlayerBlocks();
+            // copy it now: the game refills this same list during the impulse
+            var before = new HashSet<Block>(players);
             int i = NextOwn(players, 0);   // the first own player that has not moved yet
             if (i < players.Count)
             {
@@ -677,9 +679,10 @@ namespace Parablox.Mods
             // the impulse may have changed the players (possession), so count again. The list is in
             // board order: a player that moved can now stand further back in it, so players that
             // already moved this turn are skipped (else one press moved them twice)
-            var before = new HashSet<Block>(players);
             players = World.FindPlayerBlocks();
-            // a block that became a player by this impulse (possession) has had its move
+            // a block that became a player by this impulse (possession) has had its move. Mostly it
+            // could not move on anyway (possession comes after a failed push), but out of a flipped
+            // box the direction turns round and it took a second step
             foreach (Block b in players) if (!before.Contains(b)) moved.Add(b);
             if (NextOwn(players, 0) >= players.Count)
             {
