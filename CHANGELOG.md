@@ -4,6 +4,17 @@ All notable changes to Pairabox (mod and level pack) are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] - 2026-12-22
+
+### Fixed
+
+- Four levels could also be solved with both players always moving together, without the
+  co-op controls: 01 Box Pipe, 03 Switchman, 04 Anchor Throw and 08 Pneumatic Post. They now
+  need two separately moving players again. Their shortest solutions keep their length.
+- Every level of the pack is now checked for this before a release.
+
+The mod itself is unchanged. To update, replace the folder custom_levels/Pairabox.
+
 ## [0.10.0] - 2026-12-21
 
 ### Changed

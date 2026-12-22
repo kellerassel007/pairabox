@@ -117,4 +117,5 @@ Block -1 -1 0 10 10 0.6 0.8 1 1 0 0 0 0 0 0 0
 		Floor 0 2 Button
 		Floor 0 1 Button
 	Block 0 0 12 3 3 0.6 0.8 1 1 0 0 0 0 0 1 0
+		Floor 0 1 PlayerButton
 		Floor 2 1 Button
