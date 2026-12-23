@@ -4,6 +4,38 @@ All notable changes to Pairabox (mod and level pack) are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-23
+
+### Added
+
+- New level 27 "Twin Bodies" (hard): a cloned box and changing bodies. "After You" is now
+  level 28 and "Never Full" level 29.
+- New level 30 "Eaters First" (hard): eating, with its own priority order (enter, push, eat,
+  possess).
+- Once you have solved a level, the game shows your moves, your best and par (the fewest moves
+  we know) at the bottom left. Before that it shows nothing, so par is no spoiler. Levels solved
+  with an older version count again after the next win. Settings
+  `ShowMoves` and `ShowPar` hide them.
+- On GitHub: the par of every level in `levels/README.md`, and our best known solutions in
+  `solutions/SPOILERS.md`.
+
+### Changed
+
+- Levels 13 and 14 are new: "About-Face" and "Hall of Mirrors" replace "Headstand" and "Topsy-Turvy". The
+  room lies mirrored inside itself, and a box has to be turned over to fit. In the old levels the
+  mirrored box was hardly more than an ordinary one.
+- Level titles are shown in the language of the game (all ten languages): in the list of custom
+  levels and in the pause menu. The files keep their English names.
+
+### Fixed
+
+- Keyboard only: holding W, A, S or D moved player 2 one step and then player 1. It now keeps moving
+  player 2.
+- The lower ends of letters like "p" and "g" in the line at the top were cut off.
+- The whole level was suddenly drawn mirrored when a player walked into or out of a flipped box, and
+  the arrow keys of the other player changed sides with it. The room now always stays the way it is;
+  only the inside of a flipped box is drawn mirrored.
+
 ## [0.10.2] - 2026-12-22
 
 ### Fixed

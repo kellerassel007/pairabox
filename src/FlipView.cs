@@ -13,6 +13,13 @@
 // Not twice: the game's own Draw.FlipH is already in its direction (and stays out of Parity),
 // and a zoom view (ours or LevelTools') is measured from the same focus block, so its own "view
 // is mirrored" correction is replaced by the player's parity instead of added to it.
+//
+// Steady view: whenever a player changes between a box and the outside of a flipped box the game
+// turns its whole view round (Draw.FlipH). That is right for a single player, whose camera moves into
+// the box with them. In co-op the camera stays on the room, so the room itself was suddenly drawn
+// mirrored, for both players. SteadyViewPatch hides Draw.FlipH while the game draws a co-op level, and
+// the turn's direction is freed from it again. The value itself is left alone: undo, recorded solutions
+// and the solver go by it.
 // The turn's direction stays in the game's own terms afterwards, so recorded solutions and the
 // autoplay (which queues its moves directly) are not affected.
 using System;
@@ -28,6 +35,10 @@ namespace Parablox.Mods
         /// <summary>The box whose inside is this level (its exit block), or null at the top.</summary>
         internal static Block BoxOf(Level level)
         {
+            // the room on screen can also lie inside itself (then its exit block is that small copy,
+            // which may be mirrored): the way from a box ends at the room the players look at
+            Block focus = Draw.MultiplePlayerFocusBlock;
+            if (level != null && focus != null && focus.SubLevel == level) return focus;
             return level != null && level.BlocksWithThisAsTheirSubLevel != null && level.BlocksWithThisAsTheirSubLevel.Count > 0
                 ? level.GetExitBlock() : null;
         }
@@ -54,6 +65,19 @@ namespace Parablox.Mods
                 if (p != null && Ownership.OwnerOf(p) == controller)
                     return Parity(focus, BoxOf(p.OuterLevel));
             return false;
+        }
+
+        /// <summary>The level is drawn without the game's own mirroring of the whole view.</summary>
+        internal static bool Steady
+        {
+            get { return CouchCoop.Enabled.Value && Draw.DrawStyle == Draw.DS.NORMAL && World.MultiplePlayers() && CouchCoop.IsCoopLevel(); }
+        }
+
+        /// <summary>Recorded solutions and hints name the keys of the unmodded game. True: left and right
+        /// are the other way round for this controller now. Used by LevelTools (by reflection).</summary>
+        internal static bool KeySwapped(int controller)
+        {
+            return Steady && Draw.FlipH ^ (CouchCoop.MirrorFlippedControls.Value && CouchCoop.Active && PlayerMirrored(controller));
         }
 
         /// <summary>Turn the queued direction round? Mirror applies: the active controller's player is
@@ -96,16 +120,44 @@ namespace Parablox.Mods
     [HarmonyBefore("parablox.leveltools")]
     internal static class ScreenDirectionPatch
     {
+        private static bool viewFlip;   // the game's mirroring that goes into this frame's direction
+
         private static void Prefix(out int __state)
         {
             __state = World.MoveCount;
+            viewFlip = FlipView.Steady && Draw.FlipH;
         }
 
         [HarmonyPriority(Priority.First)]
         private static void Postfix(int __state)
         {
-            if (World.MoveCount > __state && World.multiPlayerQueued && World.multiPlayerQueueIndex == 0 && FlipView.TurnFlip())
+            if (World.MoveCount > __state && World.multiPlayerQueued && World.multiPlayerQueueIndex == 0 && (FlipView.TurnFlip() ^ viewFlip))
                 World.multiPlayerDX = -World.multiPlayerDX;
+        }
+    }
+
+    /// <summary>Draws a co-op level without the game's mirroring of the whole view (FlipView, "Steady view").
+    /// Outermost of the DrawBlocks patches: the zooms (ours, LevelTools') start from the steady view.</summary>
+    [HarmonyPatch(typeof(Draw), "DrawBlocks")]
+    [HarmonyBefore("parablox.leveltools")]
+    internal static class SteadyViewPatch
+    {
+        private static bool hidden;
+
+        [HarmonyPriority(Priority.First)]
+        private static void Prefix()
+        {
+            hidden = Draw.FlipH && FlipView.Steady;
+            if (hidden) Draw.FlipH = false;
+        }
+
+        // a finalizer runs even if drawing throws; last, after the zooms put their values back
+        [HarmonyPriority(Priority.Last)]
+        [HarmonyAfter("parablox.leveltools")]
+        private static void Finalizer()
+        {
+            if (hidden) Draw.FlipH = true;
+            hidden = false;
         }
     }
 }

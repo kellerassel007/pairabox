@@ -78,6 +78,8 @@ namespace Parablox.Mods
         internal static ConfigEntry<int> Controllers;
         internal static ConfigEntry<bool> ShowHud;
         internal static ConfigEntry<bool> ShowOwnerMarkers;
+        internal static ConfigEntry<bool> ShowMoves;
+        internal static ConfigEntry<bool> ShowPar;
         internal static ConfigEntry<string> Language;
         internal static ConfigEntry<bool> MirrorFlippedControls;
         internal static ConfigEntry<float> SafeMargin;
@@ -111,6 +113,10 @@ namespace Parablox.Mods
             ShowHud = Config.Bind("General", "ShowHud", true, "Show which controller steers which player");
             ShowOwnerMarkers = Config.Bind("General", "ShowOwnerMarkers", true,
                 "Small badge on every player block with the number and colour of the controller that steers it");
+            ShowMoves = Config.Bind("General", "ShowMoves", true,
+                "Show your moves and your best at the bottom left in the levels of the pack, once you have solved the level");
+            ShowPar = Config.Bind("General", "ShowPar", true,
+                "Show par (the fewest moves we know) there as well");
             HideMouths = Config.Bind("General", "HideMouths", true, "Draw every player with the plain face (the game gives extra players mouths to tell them apart)");
             Language = Config.Bind("General", "Language", "auto", new ConfigDescription(
                 "Language of the texts shown in game: auto = the language chosen in the game (English if none), " +
@@ -424,7 +430,9 @@ namespace Parablox.Mods
 
         private void Update()
         {
+            Titles.Update();
             if (!Enabled.Value) return;
+            Par.Update();
             CoopZoom.Update();
             if (Time.unscaledTime >= nextPadCheck)
             {
@@ -460,7 +468,7 @@ namespace Parablox.Mods
                 // one device: arrows/pad/touch pad play the selected controller, WASD still controller 2,
                 // the right stick of a single pad the other controller
                 Keyboard k = Keyboard.current;
-                bool wasd = k != null && (Pressed(k.wKey) || Pressed(k.aKey) || Pressed(k.sKey) || Pressed(k.dKey));
+                bool wasd = k != null && WasdDrives(k);
                 if (RightStickDriving) ActiveController = (SoloController + 1) % Controllers.Value;
                 else ActiveController = wasd ? 1 % Controllers.Value : SoloController;
                 return;
@@ -488,6 +496,17 @@ namespace Parablox.Mods
             }
         }
 
+        /// <summary>Keyboard: the direction of this frame comes from WASD, not from the arrow keys. A held key
+        /// repeats without a new press, so held keys count too (a held A moved player 2 once and then
+        /// player 1).</summary>
+        private static bool WasdDrives(Keyboard k)
+        {
+            if (Pressed(k.wKey) || Pressed(k.aKey) || Pressed(k.sKey) || Pressed(k.dKey)) return true;
+            if (Pressed(k.upArrowKey) || Pressed(k.downArrowKey) || Pressed(k.leftArrowKey) || Pressed(k.rightArrowKey)) return false;
+            return (k.wKey.isPressed || k.aKey.isPressed || k.sKey.isPressed || k.dKey.isPressed)
+                && !(k.upArrowKey.isPressed || k.downArrowKey.isPressed || k.leftArrowKey.isPressed || k.rightArrowKey.isPressed);
+        }
+
         private static bool Pressed(ButtonControl b)
         {
             return b != null && b.wasPressedThisFrame;
@@ -496,11 +515,13 @@ namespace Parablox.Mods
         private void OnGUI()
         {
             CoopZoom.OnGUI();
+            if (Enabled.Value) Par.OnGUI();
             if (!ShowHud.Value || World.State != World.WS.Playing || !Active) return;
             if (Event.current.type != EventType.Repaint) return;
             if (hudStyle == null)
             {
-                hudStyle = new GUIStyle(GUI.skin.label) { font = Texts.GameFont(), fontSize = Mathf.Max(14, Screen.height / 40), wordWrap = false };
+                hudStyle = new GUIStyle(GUI.skin.label) { font = Texts.GameFont(), fontSize = Mathf.Max(14, Screen.height / 40), wordWrap = false,
+                    clipping = TextClipping.Overflow };   // the game font is taller than the line: "p" and "g" were cut off
                 hudStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
             }
             Matrix4x4 old = BeginSafeArea();

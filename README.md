@@ -14,8 +14,12 @@
 - **Two controllers**, or **one controller for two** (left stick / d-pad and right stick, the left
   shoulder button swaps sides), or the **keyboard** (arrow keys and WASD).
 - Works with Xbox, PlayStation, Switch Pro, 8BitDo and other common gamepads.
-- Small badges and a HUD show who steers which player. English and German texts.
-- **28 co-op levels**, from easy to tricky.
+- Small badges and a HUD show who steers which player.
+- **Zoom** onto the box a player stands in (press the right trigger or L twice).
+- Shows your moves, your best and par once you have solved a level (can be switched off).
+- Texts and level titles in the ten languages of the game.
+- **30 co-op levels**, from easy to tricky ([list with par](levels/README.md)).
+  Stuck? Our best known solutions are in [solutions/SPOILERS.md](solutions/SPOILERS.md).
 - The main game and all other custom levels play exactly as before.
 
 ## Download and install

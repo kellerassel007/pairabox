@@ -36,6 +36,11 @@ namespace Parablox.Mods
             ["stick.right"] = new[] { "Stick R", "Stick R", "Stick D", "Stick der.", "Levetta D", "Analógico D",
                 "Правый стик", "Rスティック", "右摇杆", "R 스틱" },
             ["zoom"] = new[] { "Zoom", "Lupe", "Loupe", "Lupa", "Lente", "Lupa", "Лупа", "ズーム", "放大", "확대" },
+            ["solved"] = new[] { "Solved!", "Gelöst!", "Résolu !", "¡Resuelto!", "Risolto!", "Resolvido!",
+                "Решено!", "クリア！", "已通关！", "해결!" },
+            ["moves"] = new[] { "Moves", "Züge", "Coups", "Movimientos", "Mosse", "Movimentos", "Ходы", "手数", "步数", "이동" },
+            ["best"] = new[] { "Best", "Rekord", "Record", "Récord", "Record", "Recorde", "Рекорд", "ベスト", "最佳", "최고" },
+            ["par"] = new[] { "Par", "Par", "Par", "Par", "Par", "Par", "Пар", "パー", "标准", "파" },
         };
 
         // Prefs.Language of the game -> our code
