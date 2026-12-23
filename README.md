@@ -22,6 +22,14 @@
   Stuck? Our best known solutions are in [solutions/SPOILERS.md](solutions/SPOILERS.md).
 - The main game and all other custom levels play exactly as before.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Eaters First: player 1 stands inside player 2](screenshots/5-eaters-first.png) | ![Hall of Mirrors: moves, best and par at the bottom left](screenshots/3-hall-of-mirrors.png) |
+| ![Box Carousel: each badge shows who steers which player](screenshots/4-box-carousel.png) | ![Caravan: take over other blocks](screenshots/2-caravan.png) |
+| ![Zoom onto the box a player stands in](screenshots/6-zoom.png) | ![The co-op levels in the custom level menu](screenshots/1-level-list.png) |
+
 ## Download and install
 
 Get `pairabox-<version>.zip` from the [Releases](../../releases) page and follow `README.txt` inside:
